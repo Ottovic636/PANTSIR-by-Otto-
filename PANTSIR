@@ -1,0 +1,179 @@
+-- [[ PANTSIR SYSTEM: Blue Bold ESP + Aimbot ]] --
+-- Universal: PC, Tablet, Mobile
+
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local CoreGui = game:GetService("CoreGui")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local LocalPlayer = Players.LocalPlayer
+local Camera = Workspace.CurrentCamera
+
+local TargetKeywords = {
+    "shahed", "gerbera", "lutiy", "лютій", "шахед", "гербера",
+    "molniya-1", "molniya-2", "hello", "kub", "darts",
+    "shahed-238", "chaklyn", "geran-5", "ztk", "zhuk", "x101",
+    "flamingo", "neptune", "storm shadow", "kalibr", "fpv",
+    "grey widow", "delta", "geran-seeker", "acro", "acro shahed-136"
+}
+
+local espEnabled = true
+local aimbotEnabled = false
+local activeElements = {}
+local menuOpen = false
+
+-- Создание интерфейса
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "PantsirControlPanel"
+screenGui.ResetOnSpawn = false
+pcall(function() screenGui.Parent = CoreGui end)
+if not screenGui.Parent then screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+
+-- Кнопка меню
+local openBtn = Instance.new("TextButton")
+openBtn.Size = UDim2.new(0, 160, 0, 55)
+openBtn.Position = UDim2.new(0.05, 0, 0.1, 0)
+openBtn.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+openBtn.BackgroundTransparency = 0.3
+openBtn.Text = "🛡️ PANTSIR MENU"
+openBtn.TextColor3 = Color3.fromRGB(0, 255, 150)
+openBtn.TextSize = 15
+openBtn.Font = Enum.Font.SourceSansBold
+openBtn.Active = true
+openBtn.Draggable = true
+openBtn.Parent = screenGui
+Instance.new("UICorner", openBtn).CornerRadius = UDim.new(0, 10)
+
+-- Меню
+local menuFrame = Instance.new("Frame")
+menuFrame.Size = UDim2.new(0, 220, 0, 170)
+menuFrame.Position = UDim2.new(0.05, 0, 0.1, 65)
+menuFrame.BackgroundColor3 = Color3.fromRGB(18, 18, 18)
+menuFrame.BackgroundTransparency = 0.2
+menuFrame.BorderSizePixel = 0
+menuFrame.Visible = false
+menuFrame.Parent = screenGui
+Instance.new("UICorner", menuFrame).CornerRadius = UDim.new(0, 12)
+
+local title = Instance.new("TextLabel", menuFrame)
+title.Size = UDim2.new(1, 0, 0, 35)
+title.BackgroundTransparency = 1
+title.Text = "TARGETS: ENABLED"
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.Font = Enum.Font.SourceSansBold
+
+local espBtn = Instance.new("TextButton", menuFrame)
+espBtn.Size = UDim2.new(1, -20, 0, 40)
+espBtn.Position = UDim2.new(0, 10, 0, 45)
+espBtn.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+espBtn.Text = "ESP: ON"
+espBtn.TextColor3 = Color3.fromRGB(0, 255, 100)
+Instance.new("UICorner", espBtn).CornerRadius = UDim.new(0, 8)
+
+local aimbotBtn = Instance.new("TextButton", menuFrame)
+aimbotBtn.Size = UDim2.new(1, -20, 0, 40)
+aimbotBtn.Position = UDim2.new(0, 10, 0, 95)
+aimbotBtn.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+aimbotBtn.Text = "Aimbot: OFF"
+aimbotBtn.TextColor3 = Color3.fromRGB(255, 50, 50)
+Instance.new("UICorner", aimbotBtn).CornerRadius = UDim.new(0, 8)
+
+-- Логика кнопок
+openBtn.MouseButton1Click:Connect(function()
+    menuOpen = not menuOpen
+    if menuOpen then
+        menuFrame.Visible = true
+        menuFrame.Size = UDim2.new(0, 0, 0, 0)
+        TweenService:Create(menuFrame, TweenInfo.new(0.25), {Size = UDim2.new(0, 220, 0, 170)}):Play()
+    else
+        TweenService:Create(menuFrame, TweenInfo.new(0.2), {Size = UDim2.new(0, 0, 0, 0)}):Play()
+        task.delay(0.2, function() if not menuOpen then menuFrame.Visible = false end end)
+    end
+end)
+
+espBtn.MouseButton1Click:Connect(function()
+    espEnabled = not espEnabled
+    espBtn.Text = espEnabled and "ESP: ON" or "ESP: OFF"
+    espBtn.TextColor3 = espEnabled and Color3.fromRGB(0, 255, 100) or Color3.fromRGB(255, 50, 50)
+    if not espEnabled then
+        for _, d in pairs(activeElements) do 
+            if d.Highlight then d.Highlight:Destroy() end
+            if d.Billboard then d.Billboard:Destroy() end
+        end
+    end
+end)
+
+aimbotBtn.MouseButton1Click:Connect(function()
+    aimbotEnabled = not aimbotEnabled
+    aimbotBtn.Text = aimbotEnabled and "Aimbot: ON" or "Aimbot: OFF"
+    aimbotBtn.TextColor3 = aimbotEnabled and Color3.fromRGB(0, 255, 100) or Color3.fromRGB(255, 50, 50)
+end)
+
+-- Фильтр целей
+local function isTarget(model)
+    local name = string.lower(model.Name)
+    for _, k in ipairs(TargetKeywords) do
+        if string.find(name, k) then return true end
+    end
+    return false
+end
+
+-- Цикл
+local scanTimer = 0
+RunService.RenderStepped:Connect(function(dt)
+    scanTimer = scanTimer + dt
+    if scanTimer >= 0.5 then
+        scanTimer = 0
+        for _, obj in ipairs(Workspace:GetDescendants()) do
+            if obj:IsA("Model") and not activeElements[obj] and isTarget(obj) then
+                local s, p = pcall(function() return obj:GetPivot().Position end)
+                if s then activeElements[obj] = {LastPos = p, IsFlying = false} end
+            end
+        end
+    end
+
+    local closestPos = nil
+    local minD = math.huge
+    local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+
+    for model, data in pairs(activeElements) do
+        if not model.Parent then
+            if data.Highlight then data.Highlight:Destroy() end
+            if data.Billboard then data.Billboard:Destroy() end
+            activeElements[model] = nil
+        else
+            local s, pos = pcall(function() return model:GetPivot().Position end)
+            if s then
+                if (pos - data.LastPos).Magnitude > 0.1 then data.IsFlying = true end
+                data.LastPos = pos
+
+                if data.IsFlying then
+                    if myRoot then
+                        local d = (myRoot.Position - pos).Magnitude
+                        if d < minD then minD = d; closestPos = pos end
+                    end
+                    -- ESP с новым Голубым жирным текстом
+                    if espEnabled then
+                        if not data.Highlight then
+                            local h = Instance.new("Highlight", model); h.FillColor = Color3.fromRGB(255, 50, 50)
+                            local b = Instance.new("BillboardGui", model); b.Size = UDim2.new(0, 140, 0, 50); b.AlwaysOnTop = true
+                            local t = Instance.new("TextLabel", b); 
+                            t.Size = UDim2.new(1,0,1,0); 
+                            t.BackgroundTransparency = 1; 
+                            t.TextColor3 = Color3.fromRGB(0, 170, 255); -- Ярко-голубой
+                            t.Font = Enum.Font.SourceSansBold; -- Жирный шрифт
+                            t.TextSize = 14; 
+                            t.TextStrokeTransparency = 0; -- Обводка текста для читаемости
+                            data.Highlight, data.Billboard, data.Label = h, b, t
+                        end
+                        data.Label.Text = model.Name .. "\n[" .. math.floor((myRoot and (myRoot.Position - pos).Magnitude or 0)) .. "м]"
+                    end
+                end
+            end
+        end
+    end
+
+    if aimbotEnabled and closestPos then
+        Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, closestPos), 0.2)
+    end
+end)
